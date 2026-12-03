@@ -1056,7 +1056,8 @@ func (c *Context) integerPower(d, x *Decimal, y *BigInt) (Condition, error) {
 	return ed.Flags, ed.Err()
 }
 
-// Pow sets d = x**y.
+// Pow sets d = x**y. With zero precision, a non-negative, finite integer
+// exponent is evaluated without intermediate rounding.
 func (c *Context) Pow(d, x, y *Decimal) (Condition, error) {
 	if c.shouldSetAsNaN(x, y) {
 		return c.setAsNaN(d, x, y)
@@ -1114,14 +1115,16 @@ func (c *Context) Pow(d, x, y *Decimal) (Condition, error) {
 		return c.goError(InvalidOperation)
 	}
 
-	// decNumber sets the precision to be max(x digits, c.Precision) +
-	// len(exponent) + 4. 6 is used as the exponent maximum length.
 	p := c.Precision
-	if nd := uint32(x.NumDigits()); p < nd {
-		p = nd
+	exactInteger := p == 0 && y.Form == Finite && yIsInt && !y.Negative
+	if !exactInteger {
+		// decNumber sets the precision to be max(x digits, c.Precision) +
+		// len(exponent) + 4. 6 is used as the exponent maximum length.
+		if nd := uint32(x.NumDigits()); p < nd {
+			p = nd
+		}
+		p += 4 + 6
 	}
-	p += 4 + 6
-
 	nc := BaseContext.WithPrecision(p)
 
 	z := d

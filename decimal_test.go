@@ -1173,6 +1173,24 @@ func TestNewFromStringInvalid(t *testing.T) {
 	}
 }
 
+func TestPowUnlimitedPrecisionInteger(t *testing.T) {
+	for _, tc := range []struct{ x, y, want string }{
+		{"2", "200", "1606938044258990275541962092341162602522202993782792835301376"},
+		{"-1.20", "13.0", "-10.69932053790720000000000000"},
+	} {
+		t.Run(tc.x+"^"+tc.y, func(t *testing.T) {
+			x := newDecimal(t, &BaseContext, tc.x)
+			y := newDecimal(t, &BaseContext, tc.y)
+			want := newDecimal(t, &BaseContext, tc.want)
+			var d Decimal
+			flags, err := BaseContext.Pow(&d, x, y)
+			if err != nil || flags != 0 || d.CmpTotal(want) != 0 {
+				t.Fatalf("got %s, flags %s, error %v; want %s with no flags", &d, flags, err, want)
+			}
+		})
+	}
+}
+
 func TestRemUnlimitedPrecision(t *testing.T) {
 	for _, tc := range []struct{ x, y, want string }{
 		{"100E100", "10E1", "0E1"},
