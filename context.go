@@ -24,9 +24,12 @@ import (
 // concurrently, but not modified concurrently. Arguments for any method
 // can safely be used as both result and operand.
 type Context struct {
-	// Precision is the number of places to round during rounding; this is
-	// effectively the total number of digits (before and after the decimal
-	// point).
+	// Precision limits the number of significant digits, not decimal places.
+	// A precision of zero disables precision-based rounding.
+	// For two decimal places, use [Context.Quantize] with an exponent of -2.
+	// Set [Context.Rounding] to [RoundDown] to truncate toward zero.
+	// [Context.Quantize] requires enough precision to represent the resulting
+	// coefficient, even when precision is zero.
 	Precision uint32
 	// MaxExponent specifies the largest effective exponent. The
 	// effective exponent is the value of the Decimal in scientific notation. That
