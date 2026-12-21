@@ -710,7 +710,7 @@ func (z *BigInt) MulRange(x, y int64) *BigInt {
 func (z *BigInt) Neg(x *BigInt) *BigInt {
 	if x.isInline() {
 		z._inline = x._inline
-		if x._inner == negSentinel {
+		if x._inner == negSentinel || x._inline == [inlineWords]big.Word{} {
 			z._inner = nil
 		} else {
 			z._inner = negSentinel
