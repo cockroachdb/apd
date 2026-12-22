@@ -325,23 +325,57 @@ func TestQuoExponent(t *testing.T) {
 		{false, 9, "1", "4", "0.250000000", 0},
 		{false, 9, "1000000", "1E+4", "100.000000", 0},
 		{false, 9, "1000000000000", "1", "1.00000000E+12", 0},
+		{false, 9, "-6.00", "3", "-2.00000000", 0},
+		{false, 9, "0.00", "3", "0.00", 0},
+		{false, 1, "10", "1", "1E+1", 0},
+		{false, 3, "1E-1000", "1", "1.0E-1000", Subnormal | Rounded},
 		{true, 9, "999999999.5", "1", "1.00000000E+9", Inexact | Rounded},
 		{true, 6, "999999999", "1", "1.00000E+9", Inexact | Rounded},
 		{true, 34, "6.00", "3", "2.00", 0},
 		{true, 34, "1", "4", "0.25", 0},
 		{true, 34, "1000000", "1E+4", "100.0000", 0},
 		{true, 9, "1000000000000", "1", "1.00000000E+12", Rounded},
+		{true, 34, "25E+2", "1E+3", "2.5", 0},
+		{true, 2, "1", "8", "0.13", Inexact | Rounded},
+		{true, 34, "-6.00", "3", "-2.00", 0},
+		{true, 34, "1", "-4", "-0.25", 0},
+		{true, 34, "-6.00", "-3", "2.00", 0},
+		{true, 34, "0.00", "3", "0.00", 0},
+		{true, 34, "0", "-3", "-0", 0},
+		{true, 1, "10", "1", "1E+1", Rounded},
+		{true, 3, "1E-1000", "1", "1E-1000", Subnormal},
 	}
 	for _, tc := range tests {
 		x := newDecimal(t, testCtx, tc.x)
 		y := newDecimal(t, testCtx, tc.y)
 		d := new(Decimal)
-		c := BaseContext.WithPrecision(tc.p)
-		c.IdealExponent = tc.ideal
+		c := &Context{Precision: tc.p, MaxExponent: 999, MinExponent: -999, IdealExponent: tc.ideal}
 		res, err := c.Quo(d, x, y)
 		if got := d.String(); got != tc.want || res != tc.res || err != nil {
 			t.Errorf("%s/%s at precision %d, ideal exponent %t: got %s (%s), %v; expected %s (%s)",
 				tc.x, tc.y, tc.p, tc.ideal, got, res, err, tc.want, tc.res)
+		}
+	}
+}
+
+// TestTrimZeros checks that trimZeros removes no more than limit zeros, for
+// coefficients that fit in a uint64 and larger ones, including those with more
+// trailing binary zeros than decimal ones.
+func TestTrimZeros(t *testing.T) {
+	for _, digits := range []string{"7", "1024", "1180591620717411303424", "10000000000000000000000001"} {
+		for _, zeros := range []int64{0, 1, 3, 4, 19, 40, 1000} {
+			for _, limit := range []int64{0, 1, 3, 13, 39, 40, 999, math.MaxInt64} {
+				b, _ := new(BigInt).SetString(digits+strings.Repeat("0", int(zeros)), 10)
+				want := zeros
+				if limit < want {
+					want = limit
+				}
+				wantCoeff := digits + strings.Repeat("0", int(zeros-want))
+				if got := trimZeros(b, limit); got != want || b.String() != wantCoeff {
+					t.Errorf("%se%d with limit %d: removed %d, left %s; expected %d, %s",
+						digits, zeros, limit, got, b, want, wantCoeff)
+				}
+			}
 		}
 	}
 }
