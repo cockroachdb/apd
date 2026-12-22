@@ -380,17 +380,6 @@ func (d *Decimal) setExponent(c *Context, nd int64, res Condition, xs ...int64) 
 	return res
 }
 
-// padDigits gives d n digits by appending trailing zeros, keeping its value.
-// Operations computed through [Context.Quo], which reduces exact quotients,
-// pad their result before rounding to Precision digits.
-func (d *Decimal) padDigits(n int64) {
-	if pad := n - d.NumDigits(); pad > 0 {
-		var tmpE BigInt
-		d.Coeff.Mul(&d.Coeff, tableExp10(pad, &tmpE))
-		d.Exponent -= int32(pad)
-	}
-}
-
 // upscale converts a and b to BigInts with the same scaling. It returns
 // them with this scaling, along with the scaling. An error can be produced
 // if the resulting scale factor is out of range. The tmp argument must be

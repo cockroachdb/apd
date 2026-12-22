@@ -309,36 +309,59 @@ func TestQuoErr(t *testing.T) {
 	}
 }
 
-// TestQuoExponent checks that an inexact quotient keeps Precision digits and
-// an exact one takes the ideal exponent, or the closest one within the
-// precision.
+// TestQuoExponent checks that an inexact quotient keeps Precision digits, and
+// that an exact one does too unless IdealExponent is set, when it takes the
+// ideal exponent or the closest one within the precision.
 func TestQuoExponent(t *testing.T) {
 	tests := []struct {
+		ideal      bool
 		p          uint32
 		x, y, want string
 		res        Condition
 	}{
-		{9, "999999999.5", "1", "1.00000000E+9", Inexact | Rounded},
-		{6, "999999999", "1", "1.00000E+9", Inexact | Rounded},
-		{34, "6.00", "3", "2.00", 0},
-		{34, "1", "4", "0.25", 0},
-		{34, "1000000", "1E+4", "100.0000", 0},
-		{9, "1000000000000", "1", "1.00000000E+12", Rounded},
+		{false, 9, "999999999.5", "1", "1.00000000E+9", Inexact | Rounded},
+		{false, 6, "999999999", "1", "1.00000E+9", Inexact | Rounded},
+		{false, 9, "6.00", "3", "2.00000000", 0},
+		{false, 9, "1", "4", "0.250000000", 0},
+		{false, 9, "1000000", "1E+4", "100.000000", 0},
+		{false, 9, "1000000000000", "1", "1.00000000E+12", 0},
+		{true, 9, "999999999.5", "1", "1.00000000E+9", Inexact | Rounded},
+		{true, 6, "999999999", "1", "1.00000E+9", Inexact | Rounded},
+		{true, 34, "6.00", "3", "2.00", 0},
+		{true, 34, "1", "4", "0.25", 0},
+		{true, 34, "1000000", "1E+4", "100.0000", 0},
+		{true, 9, "1000000000000", "1", "1.00000000E+12", Rounded},
 	}
 	for _, tc := range tests {
 		x := newDecimal(t, testCtx, tc.x)
 		y := newDecimal(t, testCtx, tc.y)
 		d := new(Decimal)
-		res, err := BaseContext.WithPrecision(tc.p).Quo(d, x, y)
+		c := BaseContext.WithPrecision(tc.p)
+		c.IdealExponent = tc.ideal
+		res, err := c.Quo(d, x, y)
 		if got := d.String(); got != tc.want || res != tc.res || err != nil {
-			t.Errorf("%s/%s at precision %d: got %s (%s), %v; expected %s (%s)",
-				tc.x, tc.y, tc.p, got, res, err, tc.want, tc.res)
+			t.Errorf("%s/%s at precision %d, ideal exponent %t: got %s (%s), %v; expected %s (%s)",
+				tc.x, tc.y, tc.p, tc.ideal, got, res, err, tc.want, tc.res)
 		}
 	}
 }
 
-// TestExpDigits checks that Exp keeps Precision digits even when its series
-// is short and exact.
+// TestPowIdealExponent checks that Pow follows IdealExponent when a negative
+// integer exponent makes it divide.
+func TestPowIdealExponent(t *testing.T) {
+	for ideal, want := range map[bool]string{false: "0.125000000", true: "0.125"} {
+		c := BaseContext.WithPrecision(9)
+		c.IdealExponent = ideal
+		d := new(Decimal)
+		_, err := c.Pow(d, New(2, 0), New(-3, 0))
+		if got := d.String(); got != want || err != nil {
+			t.Errorf("ideal exponent %t: got %s, %v; expected %s", ideal, got, err, want)
+		}
+	}
+}
+
+// TestExpDigits checks that Exp keeps Precision digits with IdealExponent, even
+// when its series is short and exact.
 func TestExpDigits(t *testing.T) {
 	tests := []struct {
 		p       uint32
@@ -351,11 +374,23 @@ func TestExpDigits(t *testing.T) {
 	for _, tc := range tests {
 		x := newDecimal(t, testCtx, tc.x)
 		d := new(Decimal)
-		_, err := BaseContext.WithPrecision(tc.p).Exp(d, x)
+		c := BaseContext.WithPrecision(tc.p)
+		c.IdealExponent = true
+		_, err := c.Exp(d, x)
 		if got := d.String(); got != tc.want || err != nil {
 			t.Errorf("exp(%s) at precision %d: got %s, %v; expected %s",
 				tc.x, tc.p, got, err, tc.want)
 		}
+	}
+}
+
+// TestExpOverflow checks that Exp reports only the conditions of an overflow.
+func TestExpOverflow(t *testing.T) {
+	c := &Context{Precision: 34, MaxExponent: 6, MinExponent: -6, IdealExponent: true}
+	d := new(Decimal)
+	res, err := c.Exp(d, New(50, 0))
+	if want := Overflow | Inexact | Rounded; d.Form != Infinite || res != want || err != nil {
+		t.Errorf("got %s (%s), %v; expected Infinity (%s)", d, res, err, want)
 	}
 }
 
@@ -893,12 +928,12 @@ func TestSizeof(t *testing.T) {
 		32: {
 			"BigInt":  20,
 			"Decimal": 28,
-			"Context": 24,
+			"Context": 28,
 		},
 		64: {
 			"BigInt":  24,
 			"Decimal": 32,
-			"Context": 32,
+			"Context": 40,
 		},
 	}[bits.UintSize]
 

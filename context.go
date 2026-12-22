@@ -42,6 +42,13 @@ type Context struct {
 	// Rounding specifies the Rounder to use during rounding. RoundHalfUp is used if
 	// empty or not present in Roundings.
 	Rounding Rounder
+	// IdealExponent gives an exact quotient the exponent of the dividend less
+	// that of the divisor, as the General Decimal Arithmetic specification does,
+	// or the closest exponent that Precision allows: 6.00/3 is 2.00. If false,
+	// an exact quotient is padded with trailing zeros to Precision digits. It
+	// applies to Quo, and to Pow with a negative integer exponent. An inexact
+	// quotient always has Precision digits.
+	IdealExponent bool
 }
 
 const (
@@ -360,15 +367,17 @@ func (c *Context) Quo(d, x, y *Decimal) (Condition, error) {
 				roundAddOne(&d.Coeff, &removed)
 			}
 		}
-	} else if n := adjCoeffs + adjExp10; n > 0 {
-		// An exact quotient takes the ideal exponent, the dividend's less the
-		// divisor's, or the closest the coefficient allows: it is n below the
-		// ideal, so remove up to n trailing zeros.
-		removed = trimZeros(&d.Coeff, n)
-		nd -= removed
-	} else if n < 0 {
-		// The ideal exponent needs more than Precision digits.
-		res |= Rounded
+	} else if c.IdealExponent {
+		if n := adjCoeffs + adjExp10; n > 0 {
+			// An exact quotient takes the ideal exponent, the dividend's less the
+			// divisor's, or the closest the coefficient allows: it is n below the
+			// ideal, so remove up to n trailing zeros.
+			removed = trimZeros(&d.Coeff, n)
+			nd -= removed
+		} else if n < 0 {
+			// The ideal exponent needs more than Precision digits.
+			res |= Rounded
+		}
 	}
 
 	res |= d.setExponent(c, nd, res, shift, -adjCoeffs, -adjExp10, removed)
@@ -508,6 +517,8 @@ func (c *Context) Sqrt(d, x *Decimal) (Condition, error) {
 	f.Exponent = int32(-nd)
 	nc := c.WithPrecision(workp)
 	nc.Rounding = RoundHalfEven
+	// Keep trailing zeros so that an exact root has Precision digits.
+	nc.IdealExponent = false
 	ed := MakeErrDecimal(nc)
 	// Set approx to the first guess, based on whether e (the exponent part of x)
 	// is odd or even.
@@ -558,10 +569,6 @@ func (c *Context) Sqrt(d, x *Decimal) (Condition, error) {
 	if err := ed.Err(); err != nil {
 		return 0, err
 	}
-
-	// Keep the loop's p digits so that an exact root still rounds to
-	// Precision digits.
-	approx.padDigits(int64(p))
 
 	d.Set(&approx)
 	d.Exponent += int32(e / 2)
@@ -957,6 +964,9 @@ func (c *Context) Exp(d, x *Decimal) (Condition, error) {
 	k.SetFinite(1, t)
 	nc := c.WithPrecision(cp)
 	nc.Rounding = RoundHalfEven
+	// The result is always inexact, so keep trailing zeros even when the series
+	// for a small x is exact.
+	nc.IdealExponent = false
 	if _, err := nc.Quo(&r, x, &k); err != nil {
 		return 0, fmt.Errorf("Quo: %w", err)
 	}
@@ -1006,9 +1016,6 @@ func (c *Context) Exp(d, x *Decimal) (Condition, error) {
 		return 0, fmt.Errorf("integer power: %w", err)
 	}
 	res |= ires
-	// The result is always inexact, so keep Precision digits even when the
-	// series for a small x is exact.
-	d.padDigits(int64(c.Precision))
 	nc.Precision = c.Precision
 	res |= nc.round(d, d)
 	return c.goError(res)
@@ -1123,6 +1130,7 @@ func (c *Context) Pow(d, x, y *Decimal) (Condition, error) {
 	p += 4 + 6
 
 	nc := BaseContext.WithPrecision(p)
+	nc.IdealExponent = c.IdealExponent
 
 	z := d
 	if z == x {
