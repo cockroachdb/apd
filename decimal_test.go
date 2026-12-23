@@ -467,6 +467,15 @@ func TestExpSeriesErr(t *testing.T) {
 		if expected := "1.00000000000000000001000000000"; d.String() != expected {
 			t.Fatalf("expected %s or an error, got %s with no error", expected, d)
 		}
+	} else if !strings.Contains(err.Error(), "subnormal") {
+		t.Fatalf("expected a subnormal error, got %v", err)
+	}
+
+	// The series of any x other than 0 is inexact.
+	c = *BaseContext.WithPrecision(30)
+	c.Traps |= Inexact
+	if _, err := c.Exp(d, New(1, 0)); err == nil || !strings.Contains(err.Error(), "inexact") {
+		t.Fatalf("expected an inexact error, got %v", err)
 	}
 }
 
