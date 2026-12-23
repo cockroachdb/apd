@@ -330,6 +330,125 @@ func TestQuoErr(t *testing.T) {
 	}
 }
 
+// TestQuoExponent checks that an inexact quotient keeps Precision digits, and
+// that an exact one does too unless IdealExponent is set, when it takes the
+// ideal exponent or the closest one within the precision.
+func TestQuoExponent(t *testing.T) {
+	tests := []struct {
+		ideal      bool
+		p          uint32
+		x, y, want string
+		res        Condition
+	}{
+		{false, 9, "999999999.5", "1", "1.00000000E+9", Inexact | Rounded},
+		{false, 6, "999999999", "1", "1.00000E+9", Inexact | Rounded},
+		{false, 9, "6.00", "3", "2.00000000", 0},
+		{false, 9, "1", "4", "0.250000000", 0},
+		{false, 9, "1000000", "1E+4", "100.000000", 0},
+		{false, 9, "1000000000000", "1", "1.00000000E+12", 0},
+		{false, 9, "-6.00", "3", "-2.00000000", 0},
+		{false, 9, "0.00", "3", "0.00", 0},
+		{false, 1, "10", "1", "1E+1", 0},
+		{false, 3, "1E-1000", "1", "1.0E-1000", Subnormal | Rounded},
+		{true, 9, "999999999.5", "1", "1.00000000E+9", Inexact | Rounded},
+		{true, 6, "999999999", "1", "1.00000E+9", Inexact | Rounded},
+		{true, 34, "6.00", "3", "2.00", 0},
+		{true, 34, "1", "4", "0.25", 0},
+		{true, 34, "1000000", "1E+4", "100.0000", 0},
+		{true, 9, "1000000000000", "1", "1.00000000E+12", Rounded},
+		{true, 34, "25E+2", "1E+3", "2.5", 0},
+		{true, 2, "1", "8", "0.13", Inexact | Rounded},
+		{true, 34, "-6.00", "3", "-2.00", 0},
+		{true, 34, "1", "-4", "-0.25", 0},
+		{true, 34, "-6.00", "-3", "2.00", 0},
+		{true, 34, "0.00", "3", "0.00", 0},
+		{true, 34, "0", "-3", "-0", 0},
+		{true, 1, "10", "1", "1E+1", Rounded},
+		{true, 3, "1E-1000", "1", "1E-1000", Subnormal},
+	}
+	for _, tc := range tests {
+		x := newDecimal(t, testCtx, tc.x)
+		y := newDecimal(t, testCtx, tc.y)
+		d := new(Decimal)
+		c := &Context{Precision: tc.p, MaxExponent: 999, MinExponent: -999, IdealExponent: tc.ideal}
+		res, err := c.Quo(d, x, y)
+		if got := d.String(); got != tc.want || res != tc.res || err != nil {
+			t.Errorf("%s/%s at precision %d, ideal exponent %t: got %s (%s), %v; expected %s (%s)",
+				tc.x, tc.y, tc.p, tc.ideal, got, res, err, tc.want, tc.res)
+		}
+	}
+}
+
+// TestTrimZeros checks that trimZeros removes no more than limit zeros, for
+// coefficients that fit in a uint64 and larger ones, including those with more
+// trailing binary zeros than decimal ones.
+func TestTrimZeros(t *testing.T) {
+	for _, digits := range []string{"7", "1024", "1180591620717411303424", "10000000000000000000000001"} {
+		for _, zeros := range []int64{0, 1, 3, 4, 19, 40, 1000} {
+			for _, limit := range []int64{0, 1, 3, 13, 39, 40, 999, math.MaxInt64} {
+				b, _ := new(BigInt).SetString(digits+strings.Repeat("0", int(zeros)), 10)
+				want := zeros
+				if limit < want {
+					want = limit
+				}
+				wantCoeff := digits + strings.Repeat("0", int(zeros-want))
+				if got := trimZeros(b, limit); got != want || b.String() != wantCoeff {
+					t.Errorf("%se%d with limit %d: removed %d, left %s; expected %d, %s",
+						digits, zeros, limit, got, b, want, wantCoeff)
+				}
+			}
+		}
+	}
+}
+
+// TestPowIdealExponent checks that Pow follows IdealExponent when a negative
+// integer exponent makes it divide.
+func TestPowIdealExponent(t *testing.T) {
+	for ideal, want := range map[bool]string{false: "0.125000000", true: "0.125"} {
+		c := BaseContext.WithPrecision(9)
+		c.IdealExponent = ideal
+		d := new(Decimal)
+		_, err := c.Pow(d, New(2, 0), New(-3, 0))
+		if got := d.String(); got != want || err != nil {
+			t.Errorf("ideal exponent %t: got %s, %v; expected %s", ideal, got, err, want)
+		}
+	}
+}
+
+// TestExpDigits checks that Exp keeps Precision digits with IdealExponent, even
+// when its series is short and exact.
+func TestExpDigits(t *testing.T) {
+	tests := []struct {
+		p       uint32
+		x, want string
+	}{
+		{34, "6.4E-25", "1.000000000000000000000000640000000"},
+		{34, "1.25E-30", "1.000000000000000000000000000001250"},
+		{29, "5E-21", "1.0000000000000000000050000000"},
+	}
+	for _, tc := range tests {
+		x := newDecimal(t, testCtx, tc.x)
+		d := new(Decimal)
+		c := BaseContext.WithPrecision(tc.p)
+		c.IdealExponent = true
+		_, err := c.Exp(d, x)
+		if got := d.String(); got != tc.want || err != nil {
+			t.Errorf("exp(%s) at precision %d: got %s, %v; expected %s",
+				tc.x, tc.p, got, err, tc.want)
+		}
+	}
+}
+
+// TestExpOverflow checks that Exp reports only the conditions of an overflow.
+func TestExpOverflow(t *testing.T) {
+	c := &Context{Precision: 34, MaxExponent: 6, MinExponent: -6, IdealExponent: true}
+	d := new(Decimal)
+	res, err := c.Exp(d, New(50, 0))
+	if want := Overflow | Inexact | Rounded; d.Form != Infinite || res != want || err != nil {
+		t.Errorf("got %s (%s), %v; expected Infinity (%s)", d, res, err, want)
+	}
+}
+
 func TestConditionString(t *testing.T) {
 	tests := map[Condition]string{
 		Overflow:             "overflow",
@@ -1021,12 +1140,12 @@ func TestSizeof(t *testing.T) {
 		32: {
 			"BigInt":  20,
 			"Decimal": 28,
-			"Context": 24,
+			"Context": 28,
 		},
 		64: {
 			"BigInt":  24,
 			"Decimal": 32,
-			"Context": 32,
+			"Context": 40,
 		},
 	}[bits.UintSize]
 

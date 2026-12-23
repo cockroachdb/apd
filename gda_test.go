@@ -243,7 +243,10 @@ func TestGDA(t *testing.T) {
 	for _, fname := range GDAfiles {
 		succeed := t.Run(fname, func(t *testing.T) {
 			path, tcs := readGDA(t, fname)
-			gdaTest(t, path, tcs)
+			gdaTest(t, path, tcs, false /* idealExponent */)
+			t.Run("IdealExponent", func(t *testing.T) {
+				gdaTest(t, path, tcs, true /* idealExponent */)
+			})
 		})
 		if !succeed && *flagFailFast {
 			break
@@ -393,7 +396,7 @@ func (tc TestCase) Context(t testing.TB) *Context {
 	return c
 }
 
-func gdaTest(t *testing.T, path string, tcs []TestCase) {
+func gdaTest(t *testing.T, path string, tcs []TestCase, idealExponent bool) {
 	for _, tc := range tcs {
 		tc := tc
 		succeed := t.Run(tc.ID, func(t *testing.T) {
@@ -438,6 +441,7 @@ func gdaTest(t *testing.T, path string, tcs []TestCase) {
 			t.Logf("prec: %d, round: %s, Emax: %d, Emin: %d", tc.Precision, tc.Rounding, tc.MaxExponent, tc.MinExponent)
 			operands := make([]*Decimal, 2)
 			c := tc.Context(t)
+			c.IdealExponent = idealExponent
 			var res, opres Condition
 			opctx := c
 			if tc.SkipPrecision() {
@@ -618,8 +622,12 @@ func gdaTest(t *testing.T, path string, tcs []TestCase) {
 				// after the operation is done. Since this isn't happening, things are being
 				// rounded when they shouldn't because the coefficient has so many trailing 0s.
 				// Manually remove Rounded flag from context until the TODO is fixed.
-				res &= ^Rounded
-				rcond &= ^Rounded
+				// Quo is fixed with IdealExponent, except that setExponent reports a
+				// clamped zero as Rounded.
+				if tc.Operation != "divide" || !idealExponent || d.IsZero() {
+					res &= ^Rounded
+					rcond &= ^Rounded
+				}
 
 				switch tc.Operation {
 				case "log10":
@@ -710,8 +718,10 @@ func gdaTest(t *testing.T, path string, tcs []TestCase) {
 			}
 			r := newDecimal(t, testCtx, tc.Result)
 			var equal bool
-			if d.Form == Finite {
-				// Don't worry about trailing zeros being inequal in CmpTotal.
+			// Don't worry about trailing zeros being inequal in CmpTotal, except
+			// for Quo, which follows the specified exponent if the quotient is
+			// inexact or IdealExponent is set.
+			if d.Form == Finite && (tc.Operation != "divide" || !idealExponent && !res.Inexact()) {
 				equal = d.Cmp(r) == 0 && d.Negative == r.Negative
 				// Cmp treats every zero as equal, so check the exponent of
 				// a zero result too, unless the vector is a known mismatch.
