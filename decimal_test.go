@@ -270,8 +270,8 @@ func TestModf(t *testing.T) {
 }
 
 func TestModfResetsNonFiniteDestination(t *testing.T) {
-	// A reused Infinity or NaN is still that form until Form is cleared,
-	// so the coefficient written below is not the value Modf returns.
+	// Regression test: Modf into a destination that previously held Infinity
+	// or NaN must reset Form.
 	x := New(15, -1) // 1.5
 	integ, frac := New(0, 0), New(0, 0)
 	if _, _, err := integ.SetString("Inf"); err != nil {
