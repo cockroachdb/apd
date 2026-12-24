@@ -720,9 +720,8 @@ func (d *Decimal) Reduce(x *Decimal) (*Decimal, int) {
 		return d, 0
 	}
 	if x.Sign() == 0 {
-		nd := int(d.NumDigits())
 		d.SetInt64(0)
-		return d, nd - 1
+		return d, 0
 	}
 	d.Set(x)
 	nd := int(trimZeros(&d.Coeff, math.MaxInt64))
