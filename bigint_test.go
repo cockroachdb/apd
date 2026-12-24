@@ -1160,6 +1160,46 @@ func TestBigIntNoNegativeZero(t *testing.T) {
 			t.Errorf("QuoRem(0, -1): rem Sign() = %d, want 0", rem.Sign())
 		}
 	})
+
+	t.Run("Neg", func(t *testing.T) {
+		// -0 should be 0, not negative zero.
+		var result BigInt
+		result.Neg(zero)
+		if result.Sign() != 0 || result.Cmp(zero) != 0 {
+			t.Errorf("Neg(0): got Sign() = %d, Cmp(0) = %d; want 0, 0", result.Sign(), result.Cmp(zero))
+		}
+		if got := string(result.Append(nil, 10)); got != "0" {
+			t.Errorf("Neg(0): got Append = %q, want \"0\"", got)
+		}
+		if m := result.MathBigInt(); m.Cmp(big.NewInt(0)) != 0 || !m.IsUint64() {
+			t.Errorf("Neg(0): MathBigInt() produced invalid zero: Cmp(0)=%d IsUint64=%v", m.Cmp(big.NewInt(0)), m.IsUint64())
+		}
+
+		// Aliased negation of inline zero.
+		aliased := NewBigInt(0)
+		aliased.Neg(aliased)
+		if aliased.Sign() != 0 || aliased.Cmp(zero) != 0 {
+			t.Errorf("aliased Neg(0): got Sign() = %d, Cmp(0) = %d; want 0, 0", aliased.Sign(), aliased.Cmp(zero))
+		}
+
+		// Heap-backed destination negated from inline zero.
+		heapDst := new(BigInt).Lsh(one, 200)
+		heapDst.Neg(zero)
+		if heapDst.Sign() != 0 || heapDst.Cmp(zero) != 0 {
+			t.Errorf("heapDst.Neg(0): got Sign() = %d, Cmp(0) = %d; want 0, 0", heapDst.Sign(), heapDst.Cmp(zero))
+		}
+
+		// 2^64 is inline on 64-bit with a zero low word; it must stay non-zero after Neg.
+		pow64 := new(BigInt).SetBytes([]byte{1, 0, 0, 0, 0, 0, 0, 0, 0})
+		negPow64 := new(BigInt).Neg(pow64)
+		if negPow64.Sign() != -1 || negPow64.String() != "-18446744073709551616" {
+			t.Errorf("Neg(2^64): got Sign() = %d, String() = %q; want -1, \"-18446744073709551616\"", negPow64.Sign(), negPow64.String())
+		}
+		negPow64.Neg(negPow64)
+		if negPow64.Sign() != 1 || negPow64.Cmp(pow64) != 0 {
+			t.Errorf("Neg(-2^64): got Sign() = %d, Cmp(2^64) = %d; want 1, 0", negPow64.Sign(), negPow64.Cmp(pow64))
+		}
+	})
 }
 
 func TestBigIntBinomial(t *testing.T) {
