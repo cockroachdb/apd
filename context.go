@@ -562,8 +562,7 @@ func (c *Context) Sqrt(d, x *Decimal) (Condition, error) {
 	var tmp Decimal
 
 	// The algorithm in the paper says to use c.Precision + 2. decNumber uses
-	// workp + 2. But we use workp + 5 to make the tests pass. This means it is
-	// possible there are inputs we don't compute correctly and could be 1ulp off.
+	// workp + 2. But we use workp + 5 to make the tests pass.
 	for maxp := workp + 5; p != maxp; {
 		p = 2*p - 2
 		if p > maxp {
@@ -578,17 +577,23 @@ func (c *Context) Sqrt(d, x *Decimal) (Condition, error) {
 		ed.Mul(&approx, &tmp, decimalHalf)
 	}
 
-	// At this point the paper says: "approx is now within 1 ulp of the properly
-	// rounded square root off; to ensure proper rounding, compare squares of
-	// (approx - l/2 ulp) and (approx + l/2 ulp) with f." We originally implemented
-	// the proceeding algorithm from the paper. However none of the tests take
-	// any of the branches that modify approx. Our best guess as to why is that
-	// since we use workp + 5 instead of the + 2 as described in the paper,
-	// we are more accurate than this section needed to account for. Thus,
-	// we have removed the block from this implementation.
-
 	if err := ed.Err(); err != nil {
 		return 0, err
+	}
+
+	// approx is now within 1 ulp of the square root, but it can be exactly
+	// halfway between two results when the root is not. Compare its square with f
+	// and, unless they are equal, append a digit that puts approx on the side of
+	// the root. It is always rounded away.
+	nc.Precision = 0
+	ed.Mul(&tmp, &approx, &approx)
+	if err := ed.Err(); err != nil {
+		return 0, err
+	}
+	if cmp := f.Cmp(&tmp); cmp != 0 {
+		approx.Coeff.Mul(&approx.Coeff, bigTen)
+		approx.Coeff.Add(&approx.Coeff, NewBigInt(int64(cmp)))
+		approx.Exponent--
 	}
 
 	d.Set(&approx)
