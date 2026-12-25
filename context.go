@@ -1184,6 +1184,25 @@ func (c *Context) Pow(d, x, y *Decimal) (Condition, error) {
 		return 0, nil
 	}
 
+	if y.Form == Infinite {
+		if xs < 0 {
+			d.Set(decimalNaN)
+			return c.goError(InvalidOperation)
+		}
+		cmp := x.Cmp(decimalOne)
+		if cmp == 0 {
+			d.Set(decimalOne)
+			return c.goError(Inexact | Rounded)
+		}
+		// Powers grow without limit if x > 1 and y > 0, or x < 1 and y < 0.
+		if (cmp > 0) == (ys > 0) {
+			d.Set(decimalInfinity)
+		} else {
+			d.Set(decimalZero)
+		}
+		return 0, nil
+	}
+
 	if xs < 0 && !yIsInt {
 		d.Set(decimalNaN)
 		return c.goError(InvalidOperation)
