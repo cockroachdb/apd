@@ -1014,8 +1014,10 @@ func (c *Context) Exp(d, x *Decimal) (Condition, error) {
 		}
 		return c.goError(res)
 	}
-	// if abs(x) <= setexp(.9, -currentprecision); then result 1
-	tmp2.SetFinite(9, int32(-cp)-1)
+	// If abs(x) <= setexp(.5, -currentprecision), the result rounds to 1. The
+	// paper uses .9, but below 1 the digits are ten times finer, so that is too
+	// much for a negative x.
+	tmp2.SetFinite(5, int32(-cp)-1)
 	if tmp1.Cmp(&tmp2) <= 0 {
 		d.Set(decimalOne)
 		return c.goError(res)
@@ -1034,12 +1036,15 @@ func (c *Context) Exp(d, x *Decimal) (Condition, error) {
 	// The result is always inexact, so keep trailing zeros even when the series
 	// for a small x is exact.
 	nc.IdealExponent = false
+	p := int64(cp) + int64(t) + 2
+	// x can have more digits than the result, and they matter: use the working
+	// precision of the series.
+	nc.Precision = uint32(p)
 	if _, err := nc.Quo(&r, x, &k); err != nil {
 		return 0, fmt.Errorf("Quo: %w", err)
 	}
 	var ra Decimal
 	ra.Abs(&r)
-	p := int64(cp) + int64(t) + 2
 
 	// Stage 3
 	rf, err := ra.Float64()
@@ -1054,7 +1059,6 @@ func (c *Context) Exp(d, x *Decimal) (Condition, error) {
 	n := int64(nf)
 
 	// Stage 4
-	nc.Precision = uint32(p)
 	ed := MakeErrDecimal(nc)
 	var sum Decimal
 	sum.SetInt64(1)

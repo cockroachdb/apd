@@ -479,6 +479,33 @@ func TestExpDigits(t *testing.T) {
 	}
 }
 
+// TestExpArgumentDigits checks that Exp uses all digits of an argument that has
+// more of them than the precision of the context.
+func TestExpArgumentDigits(t *testing.T) {
+	tests := []struct {
+		p       uint32
+		x, want string
+	}{
+		{1, "5.5", "2E+2"},
+		{3, "10.11", "2.46E+4"},
+		{5, "20.123456", "5.4892E+8"},
+		{5, "-20.123456", "1.8218E-9"},
+		// Below 1, the last digit is worth a tenth of what it is above 1.
+		{1, "-0.09", "0.9"},
+		{3, "-0.0009", "0.999"},
+		{3, "-0.0005", "1"},
+	}
+	for _, tc := range tests {
+		x := newDecimal(t, testCtx, tc.x)
+		d := new(Decimal)
+		_, err := BaseContext.WithPrecision(tc.p).Exp(d, x)
+		if got := d.String(); got != tc.want || err != nil {
+			t.Errorf("exp(%s) at precision %d: got %s, %v; expected %s",
+				tc.x, tc.p, got, err, tc.want)
+		}
+	}
+}
+
 // TestExpOverflow checks that Exp reports only the conditions of an overflow.
 func TestExpOverflow(t *testing.T) {
 	c := &Context{Precision: 34, MaxExponent: 6, MinExponent: -6, IdealExponent: true}
