@@ -478,6 +478,9 @@ func gdaTest(t *testing.T, path string, tcs []TestCase, idealExponent bool) {
 			}
 			switch tc.Operation {
 			case "power":
+				if operands[1].Form == Infinite {
+					break
+				}
 				tmp := new(Decimal).Abs(operands[1])
 				// We don't handle power near the max exp limit.
 				if tmp.Cmp(New(MaxExponent, 0)) >= 0 {
