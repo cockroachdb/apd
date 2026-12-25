@@ -1294,6 +1294,29 @@ func TestContextReduceRounding(t *testing.T) {
 	}
 }
 
+// TestSqrtRounding checks square roots that are so close to the middle between
+// two results that the working precision cannot tell them apart from it.
+func TestSqrtRounding(t *testing.T) {
+	tests := []struct {
+		p       uint32
+		x, want string
+	}{
+		{7, "0.9999999", "0.9999999"},
+		{9, "0.999999999", "0.999999999"},
+		{19, "999999999999999999", "999999999.9999999995"},
+		{20, "0.9999999999999999999", "0.99999999999999999995"},
+	}
+	for _, tc := range tests {
+		x := newDecimal(t, testCtx, tc.x)
+		d := new(Decimal)
+		res, err := BaseContext.WithPrecision(tc.p).Sqrt(d, x)
+		if got := d.String(); got != tc.want || res != Inexact|Rounded || err != nil {
+			t.Errorf("sqrt(%s) at precision %d: got %s (%s), %v; expected %s (%s)",
+				tc.x, tc.p, got, res, err, tc.want, Inexact|Rounded)
+		}
+	}
+}
+
 // TestRootZeroTraps checks that a root of zero whose exponent is clamped
 // into the context's range returns an error when Clamped is trapped. The
 // GDA vectors cover the exponent and condition but cannot set Traps.
