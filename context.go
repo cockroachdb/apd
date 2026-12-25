@@ -1027,16 +1027,16 @@ func (c *Context) Exp(d, x *Decimal) (Condition, error) {
 	if t < 0 {
 		t = 0
 	}
-	var k, r Decimal
-	k.SetFinite(1, t)
+	// r = x / 10**t. Move the exponent instead of dividing, because Quo would
+	// round x to the working precision and the error grows with 10**t.
+	var r Decimal
+	r.Set(x)
+	r.Exponent -= t
 	nc := c.WithPrecision(cp)
 	nc.Rounding = RoundHalfEven
 	// The result is always inexact, so keep trailing zeros even when the series
 	// for a small x is exact.
 	nc.IdealExponent = false
-	if _, err := nc.Quo(&r, x, &k); err != nil {
-		return 0, fmt.Errorf("Quo: %w", err)
-	}
 	var ra Decimal
 	ra.Abs(&r)
 	p := int64(cp) + int64(t) + 2
