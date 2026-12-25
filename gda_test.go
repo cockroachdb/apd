@@ -719,9 +719,10 @@ func gdaTest(t *testing.T, path string, tcs []TestCase, idealExponent bool) {
 			r := newDecimal(t, testCtx, tc.Result)
 			var equal bool
 			// Don't worry about trailing zeros being inequal in CmpTotal, except
-			// for Quo, which follows the specified exponent if the quotient is
-			// inexact or IdealExponent is set.
-			if d.Form == Finite && (tc.Operation != "divide" || !idealExponent && !res.Inexact()) {
+			// for Quo and Pow, which follow the specified exponent if the result
+			// is inexact or IdealExponent is set.
+			exactExponent := tc.Operation == "divide" || tc.Operation == "power" && !GDAignorePowerExponent[tc.ID]
+			if d.Form == Finite && (!exactExponent || !idealExponent && !res.Inexact()) {
 				equal = d.Cmp(r) == 0 && d.Negative == r.Negative
 				// Cmp treats every zero as equal, so check the exponent of
 				// a zero result too, unless the vector is a known mismatch.
@@ -863,6 +864,42 @@ var GDAignore = map[string]bool{
 var GDAignoreFlags = map[string]bool{
 	// apd does not implement the clamp context directive.
 	"sqtx9045": true,
+}
+
+// GDAignorePowerExponent lists power vectors whose result has the right value
+// but not the specified exponent. They all have a non-integer exponent, and only
+// the exponent comparison is skipped for them.
+var GDAignorePowerExponent = map[string]bool{
+	// power.decTest
+	"powx2015": true,
+	"powx2017": true,
+	"powx2030": true,
+	"powx2031": true,
+	"powx2032": true,
+	"powx2033": true,
+	"powx2034": true,
+	"powx2035": true,
+	"powx2036": true,
+	"powx2037": true,
+	"powx2038": true,
+	"powx2039": true,
+	"powx2040": true,
+	"powx4004": true,
+	"powx4006": true,
+	"powx4322": true,
+	"powx4323": true,
+	"powx4362": true,
+	"powx4363": true,
+	// powersqrt.decTest
+	"pwsx001":  true,
+	"pwsx003":  true,
+	"pwsx060":  true,
+	"pwsx061":  true,
+	"pwsx062":  true,
+	"pwsx080":  true,
+	"pwsx109":  true,
+	"pwsx2275": true,
+	"pwsx704":  true,
 }
 
 // GDAignoreZeroExponent lists vectors whose zero result has the wrong
