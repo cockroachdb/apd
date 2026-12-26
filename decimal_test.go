@@ -946,6 +946,30 @@ func TestContextSetStringt(t *testing.T) {
 	}
 }
 
+// TestContextSetStringTraps checks that a trap while setting the exponent
+// preserves all conditions, including those that aren't trapped.
+func TestContextSetStringTraps(t *testing.T) {
+	c := Context{Precision: 3, MaxExponent: 2, MinExponent: -2, Traps: Subnormal | Overflow}
+	tests := []struct {
+		s    string
+		want Condition
+	}{
+		{"0.001", Subnormal},
+		{"1e3", Overflow | Inexact},
+	}
+	for _, tc := range tests {
+		t.Run(tc.s, func(t *testing.T) {
+			wantErr := (tc.want & c.Traps).String()
+			if _, res, err := c.SetString(new(Decimal), tc.s); res != tc.want || err == nil || err.Error() != wantErr {
+				t.Errorf("SetString: got (%q, %v), expected (%q, %s)", res, err, tc.want, wantErr)
+			}
+			if _, res, err := c.NewFromString(tc.s); res != tc.want || err == nil || err.Error() != wantErr {
+				t.Errorf("NewFromString: got (%q, %v), expected (%q, %s)", res, err, tc.want, wantErr)
+			}
+		})
+	}
+}
+
 func TestQuantize(t *testing.T) {
 	tests := []struct {
 		s      string
