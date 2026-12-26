@@ -943,16 +943,90 @@ func (c *Context) Log10(d, x *Decimal) (Condition, error) {
 	// TODO(mjibson): This is exact under some conditions.
 	res := Inexact
 
-	nc := BaseContext.WithPrecision(c.Precision + 2)
+	nc := BaseContext.WithPrecision(c.Precision)
 	nc.Rounding = RoundHalfEven
-	var z Decimal
-	_, err := nc.Ln(&z, x)
-	if err != nil {
-		return 0, fmt.Errorf("ln: %w", err)
-	}
-	nc.Precision = c.Precision
+	var m, n, z, ulps, low, high Decimal
 
-	qr, err := nc.Mul(d, &z, decimalInvLn10.get(c.Precision+2))
+	// Write x as m * 10**n with m in (0.3, 3], so that log10(x) is
+	// n + log10(m) and the sum has magnitude at least 0.47 when n != 0.
+	exp := x.NumDigits() - 1
+	m.Set(x)
+	m.Exponent = int32(-exp)
+	exp += int64(x.Exponent)
+	if m.Cmp(decimalThree) > 0 {
+		m.Exponent--
+		exp++
+	}
+	n.SetFinite(exp, 0)
+
+	if m.Cmp(decimalOne) == 0 {
+		// The logarithm of a power of 10 is an integer. This is also the only
+		// logarithm that can be halfway between two results. Pad it to the
+		// precision, like the logarithms of other numbers.
+		z.SetFinite(0, -int32(c.Precision))
+		nc.Precision = c.Precision + 10
+		if _, err := nc.Add(&z, &z, &n); err != nil {
+			return 0, err
+		}
+		nc.Precision = c.Precision
+	} else {
+		// Rounding an approximation can give a different result than rounding
+		// the logarithm itself. So compute some extra digits, and more of them
+		// for as long as the error leaves the rounding undecided.
+		for guard := uint32(3); ; guard *= 2 {
+			p := c.Precision + guard
+			// The reciprocal of ln(10) has only this many digits (exclude
+			// "0."). Near a power of ten the correction can be tiny, so
+			// the addition may still need more places than the product.
+			const maxDigits = uint32(len(strInvLn10) - 2)
+			nc.Precision = p
+			if p > maxDigits {
+				nc.Precision = maxDigits
+			}
+			if _, err := nc.Ln(&z, &m); err != nil {
+				return 0, fmt.Errorf("ln: %w", err)
+			}
+			if _, err := nc.Mul(&z, &z, decimalInvLn10.get(nc.Precision)); err != nil {
+				return 0, err
+			}
+			var productExp int32
+			if p > maxDigits {
+				productExp = z.Exponent + int32(z.NumDigits()) - int32(maxDigits)
+				nc.Precision = p
+			}
+			if _, err := nc.Add(&z, &z, &n); err != nil {
+				return 0, err
+			}
+			nc.Precision = c.Precision
+			if c.Precision == 0 {
+				// Rounding is disabled.
+				break
+			}
+			// Allow ten units in the last place for the approximation.
+			// Increasing the precision of the sum alone cannot improve
+			// the accuracy of the product.
+			sumExp := z.Exponent + int32(z.NumDigits()) - int32(p)
+			limited := p > maxDigits && productExp >= sumExp
+			if limited {
+				sumExp = productExp
+			}
+			ulps.SetFinite(1, sumExp+1)
+			if _, err := nc.Sub(&low, &z, &ulps); err != nil {
+				return 0, err
+			}
+			if _, err := nc.Add(&high, &z, &ulps); err != nil {
+				return 0, err
+			}
+			if low.Cmp(&high) == 0 {
+				break
+			}
+			if limited {
+				return 0, errors.New("log10: insufficient precision in 1/ln(10)")
+			}
+		}
+	}
+
+	qr, err := nc.Round(d, &z)
 	if err != nil {
 		return 0, err
 	}

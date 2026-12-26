@@ -736,7 +736,7 @@ func gdaTest(t *testing.T, path string, tcs []TestCase, idealExponent bool) {
 				t.Logf("got: %s (%#v)", d, d)
 				// Some operations allow 1ulp of error in tests.
 				switch tc.Operation {
-				case "exp", "ln", "log10", "power":
+				case "exp", "ln", "power":
 					nc := c.WithPrecision(0)
 					nc.Sub(d, d, r)
 					if d.Coeff.Cmp(bigOne) == 0 {
