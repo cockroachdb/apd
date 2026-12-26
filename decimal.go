@@ -197,7 +197,7 @@ func (c *Context) NewFromString(s string) (*Decimal, Condition, error) {
 func (c *Context) SetString(d *Decimal, s string) (*Decimal, Condition, error) {
 	res, err := d.setString(c, s)
 	if err != nil {
-		return nil, 0, err
+		return nil, res, err
 	}
 	res |= c.round(d, d)
 	_, err = c.goError(res)
