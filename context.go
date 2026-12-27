@@ -1289,7 +1289,11 @@ func (c *Context) quantize(d, v *Decimal, exp int32) Condition {
 				res = Inexact | Rounded
 			}
 		} else {
-			nc := c.WithPrecision(uint32(p))
+			// Use BaseContext's exponent limits for this intermediate rounding to
+			// exponent 0 so c.MaxExponent and c.MinExponent are not checked against
+			// the shifted exponent.
+			nc := BaseContext.WithPrecision(uint32(p))
+			nc.Rounding = c.Rounding
 
 			// The idea here is that the resulting d.Exponent after rounding will be 0. We
 			// have a number of, say, 5 digits, but p (our precision) above is set at, say,

@@ -989,6 +989,120 @@ func TestQuantize(t *testing.T) {
 			}
 		})
 	}
+
+	contextTests := []struct {
+		name    string
+		ctx     Context
+		s       string
+		e       int32
+		expect  string
+		cond    Condition
+		wantErr bool
+	}{
+		{
+			name: "issue94_max_exponent_lt_p",
+			ctx: Context{
+				Precision:   17,
+				MaxExponent: 9,
+				MinExponent: -8,
+				Traps:       DefaultTraps,
+				Rounding:    RoundHalfUp,
+			},
+			s:      "6410.000000000000000000",
+			e:      -8,
+			expect: "6410.00000000",
+			cond:   Rounded,
+		},
+		{
+			name: "issue94_respects_context_rounding",
+			ctx: Context{
+				Precision:   17,
+				MaxExponent: 9,
+				MinExponent: -8,
+				Traps:       DefaultTraps,
+				Rounding:    RoundHalfEven,
+			},
+			s:      "6410.000000005000000000",
+			e:      -8,
+			expect: "6410.00000000",
+			cond:   Inexact | Rounded,
+		},
+		{
+			name: "issue94_genuine_overflow_invalid",
+			ctx: Context{
+				Precision:   17,
+				MaxExponent: 9,
+				MinExponent: -8,
+				Traps:       DefaultTraps,
+				Rounding:    RoundHalfUp,
+			},
+			s:       "9999999999.9",
+			e:       0,
+			expect:  "NaN",
+			cond:    InvalidOperation,
+			wantErr: true,
+		},
+		{
+			name: "min_exponent_zero_round_up",
+			ctx: Context{
+				Precision:   5,
+				MaxExponent: 10,
+				MinExponent: 0,
+				Traps:       DefaultTraps,
+				Rounding:    RoundHalfUp,
+			},
+			s:      "0.6",
+			e:      0,
+			expect: "1",
+			cond:   Inexact | Rounded,
+		},
+		{
+			name: "min_exponent_zero_round_down",
+			ctx: Context{
+				Precision:   5,
+				MaxExponent: 10,
+				MinExponent: 0,
+				Traps:       DefaultTraps,
+				Rounding:    RoundHalfUp,
+			},
+			s:      "0.4",
+			e:      0,
+			expect: "0",
+			cond:   Inexact | Rounded,
+		},
+		{
+			name: "min_exponent_positive",
+			ctx: Context{
+				Precision:   5,
+				MaxExponent: 10,
+				MinExponent: 2,
+				Traps:       DefaultTraps,
+				Rounding:    RoundHalfUp,
+			},
+			s:      "123.45",
+			e:      2,
+			expect: "1E+2",
+			cond:   Inexact | Rounded,
+		},
+	}
+	for _, tc := range contextTests {
+		t.Run(tc.name, func(t *testing.T) {
+			d, _, err := NewFromString(tc.s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := tc.ctx.Quantize(d, d, tc.e)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("unexpected error state: wantErr=%v, err=%v", tc.wantErr, err)
+			}
+			if res != tc.cond {
+				t.Fatalf("expected condition: %s, got: %s", tc.cond, res)
+			}
+			if s := d.String(); s != tc.expect {
+				t.Fatalf("expected: %s, got: %s", tc.expect, s)
+			}
+		})
+	}
 }
 
 func TestQuantizeRounding(t *testing.T) {
