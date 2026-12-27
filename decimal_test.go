@@ -1502,6 +1502,24 @@ func TestPowUnlimitedPrecisionInteger(t *testing.T) {
 	}
 }
 
+func TestPowRequiresPrecision(t *testing.T) {
+	for _, tc := range []struct{ x, y string }{
+		{"2", "0.5"},
+		{"3", "-1"},
+		{"2", "-1.5"},
+	} {
+		t.Run(tc.x+"^"+tc.y, func(t *testing.T) {
+			x := newDecimal(t, &BaseContext, tc.x)
+			y := newDecimal(t, &BaseContext, tc.y)
+			var d Decimal
+			flags, err := BaseContext.Pow(&d, x, y)
+			if err == nil || err.Error() != errZeroPrecisionStr || flags != 0 {
+				t.Fatalf("got %s, flags %s, error %v; want %q with no flags", &d, flags, err, errZeroPrecisionStr)
+			}
+		})
+	}
+}
+
 func TestRemUnlimitedPrecision(t *testing.T) {
 	for _, tc := range []struct{ x, y, want string }{
 		{"100E100", "10E1", "0E1"},
