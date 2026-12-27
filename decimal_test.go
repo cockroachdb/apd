@@ -1242,6 +1242,109 @@ func TestRoundToIntegralRounding(t *testing.T) {
 	}
 }
 
+func TestRoundToIntegralConstrainedContext(t *testing.T) {
+	// Constrained exponent limits must be checked against the final exponent 0,
+	// not the shifted intermediate exponent inside quantize.
+	tests := []struct {
+		name   string
+		ctx    Context
+		s      string
+		expect string
+		exact  Condition
+	}{
+		{
+			name:   "min_exponent_zero_round_up",
+			ctx:    Context{Precision: 5, MaxExponent: 10, MinExponent: 0, Rounding: RoundHalfUp, Traps: DefaultTraps},
+			s:      "0.6",
+			expect: "1",
+			exact:  Inexact | Rounded,
+		},
+		{
+			name:   "min_exponent_zero_round_down",
+			ctx:    Context{Precision: 5, MaxExponent: 10, MinExponent: 0, Rounding: RoundHalfUp, Traps: DefaultTraps},
+			s:      "0.4",
+			expect: "0",
+			exact:  Inexact | Rounded,
+		},
+		{
+			name:   "max_exponent_lt_precision",
+			ctx:    Context{Precision: 10, MaxExponent: 3, MinExponent: -3, Rounding: RoundHalfEven, Traps: DefaultTraps},
+			s:      "12.6",
+			expect: "13",
+			exact:  Inexact | Rounded,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			x, _, err := NewFromString(tc.s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var d Decimal
+			res, err := tc.ctx.RoundToIntegralValue(&d, x)
+			if err != nil {
+				t.Fatalf("RoundToIntegralValue error: %v", err)
+			}
+			if s := d.String(); s != tc.expect {
+				t.Fatalf("RoundToIntegralValue: expected %s, got %s", tc.expect, s)
+			}
+			if res != 0 {
+				t.Fatalf("RoundToIntegralValue: expected no condition, got %s", res)
+			}
+			res, err = tc.ctx.RoundToIntegralExact(&d, x)
+			if err != nil {
+				t.Fatalf("RoundToIntegralExact error: %v", err)
+			}
+			if s := d.String(); s != tc.expect {
+				t.Fatalf("RoundToIntegralExact: expected %s, got %s", tc.expect, s)
+			}
+			if res != tc.exact {
+				t.Fatalf("RoundToIntegralExact: expected condition %s, got %s", tc.exact, res)
+			}
+		})
+	}
+
+	t.Run("ceil_floor_min_exponent_zero", func(t *testing.T) {
+		c := Context{Precision: 5, MaxExponent: 10, MinExponent: 0, Traps: DefaultTraps}
+		x, _, err := NewFromString("0.4")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var d Decimal
+		if _, err := c.Ceil(&d, x); err != nil {
+			t.Fatalf("Ceil error: %v", err)
+		}
+		if d.String() != "1" {
+			t.Fatalf("Ceil: expected 1, got %s", d.String())
+		}
+		if _, err := c.Floor(&d, x); err != nil {
+			t.Fatalf("Floor error: %v", err)
+		}
+		if d.String() != "0" {
+			t.Fatalf("Floor: expected 0, got %s", d.String())
+		}
+	})
+
+	t.Run("pow_constrained_min_exponent_zero", func(t *testing.T) {
+		c := Context{Precision: 5, MaxExponent: 10, MinExponent: 0, Rounding: RoundHalfUp, Traps: DefaultTraps}
+		x, _, err := NewFromString("2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		y, _, err := NewFromString("3")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var d Decimal
+		if _, err := c.Pow(&d, x, y); err != nil {
+			t.Fatalf("Pow error: %v", err)
+		}
+		if d.String() != "8" {
+			t.Fatalf("Pow: expected 8, got %s", d.String())
+		}
+	})
+}
+
 func TestCmpOrder(t *testing.T) {
 	tests := []struct {
 		s     string
