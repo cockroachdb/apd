@@ -1472,6 +1472,8 @@ func TestNewFromStringInvalid(t *testing.T) {
 		{input: ".1+2"},
 		{input: ".-5e1"},
 		{input: ".+5e1"},
+		{input: "NaNsNaN"},
+		{input: "-nAnSnAn42"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.input, func(t *testing.T) {
