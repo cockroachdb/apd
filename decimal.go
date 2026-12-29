@@ -123,15 +123,12 @@ func (d *Decimal) setString(c *Context, s string) (Condition, error) {
 		d.Form = Infinite
 		return 0, nil
 	}
-	isNaN := false
-	s, consumed := consumePrefix(s, "nan")
-	if consumed {
-		isNaN = true
-	}
-	s, consumed = consumePrefix(s, "snan")
-	if consumed {
-		isNaN = true
-		d.Form = NaNSignaling
+	s, isNaN := consumePrefix(s, "nan")
+	if !isNaN {
+		s, isNaN = consumePrefix(s, "snan")
+		if isNaN {
+			d.Form = NaNSignaling
+		}
 	}
 	if isNaN {
 		if s != "" {
