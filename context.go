@@ -1355,7 +1355,7 @@ func (c *Context) RoundToIntegralExact(d, x *Decimal) (Condition, error) {
 	return c.goError(res)
 }
 
-// Ceil sets d to the smallest integer >= x.
+// Ceil sets d to the smallest integer >= x, regardless of c.Precision.
 func (c *Context) Ceil(d, x *Decimal) (Condition, error) {
 	if set, res, err := c.toIntegralSpecials(d, x); set {
 		return res, err
@@ -1363,12 +1363,12 @@ func (c *Context) Ceil(d, x *Decimal) (Condition, error) {
 	var frac Decimal
 	x.Modf(d, &frac)
 	if frac.Sign() > 0 {
-		return c.Add(d, d, decimalOne)
+		return c.WithPrecision(0).Add(d, d, decimalOne)
 	}
 	return 0, nil
 }
 
-// Floor sets d to the largest integer <= x.
+// Floor sets d to the largest integer <= x, regardless of c.Precision.
 func (c *Context) Floor(d, x *Decimal) (Condition, error) {
 	if set, res, err := c.toIntegralSpecials(d, x); set {
 		return res, err
@@ -1376,7 +1376,7 @@ func (c *Context) Floor(d, x *Decimal) (Condition, error) {
 	var frac Decimal
 	x.Modf(d, &frac)
 	if frac.Sign() < 0 {
-		return c.Sub(d, d, decimalOne)
+		return c.WithPrecision(0).Sub(d, d, decimalOne)
 	}
 	return 0, nil
 }
