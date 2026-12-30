@@ -1345,6 +1345,59 @@ func TestRoundToIntegralConstrainedContext(t *testing.T) {
 	})
 }
 
+func TestRoundToIntegralMaxExponent(t *testing.T) {
+	// A result whose adjusted exponent exceeds MaxExponent is an invalid
+	// operation, as it is for Quantize.
+	tests := []struct {
+		s      string
+		expect string
+	}{
+		{s: "9999999999.4", expect: "9999999999"},
+		{s: "-9999999999.4", expect: "-9999999999"},
+		{s: "999999999.5", expect: "1000000000"},
+		{s: "1E+9", expect: "1000000000"},
+		{s: "0.4", expect: "0"},
+		// Only exceeds the limit once it's rounded up.
+		{s: "9999999999.5", expect: "NaN"},
+		{s: "-9999999999.5", expect: "NaN"},
+		{s: "12345678901.2", expect: "NaN"},
+		// Nothing to round, but still out of range.
+		{s: "12345678901", expect: "NaN"},
+		{s: "1E+10", expect: "NaN"},
+	}
+	for _, traps := range []Condition{0, DefaultTraps} {
+		c := Context{Precision: 17, MaxExponent: 9, MinExponent: -8, Rounding: RoundHalfUp, Traps: traps}
+		for _, tc := range tests {
+			t.Run(fmt.Sprintf("%s/traps=%d", tc.s, traps), func(t *testing.T) {
+				x, _, err := NewFromString(tc.s)
+				if err != nil {
+					t.Fatal(err)
+				}
+				invalid := tc.expect == "NaN"
+				for name, fn := range map[string]func(d, x *Decimal) (Condition, error){
+					"RoundToIntegralValue": c.RoundToIntegralValue,
+					"RoundToIntegralExact": c.RoundToIntegralExact,
+					"Quantize": func(d, x *Decimal) (Condition, error) {
+						return c.Quantize(d, x, 0)
+					},
+				} {
+					var d Decimal
+					res, err := fn(&d, x)
+					if s := d.String(); s != tc.expect {
+						t.Errorf("%s: expected %s, got %s", name, tc.expect, s)
+					}
+					if res.InvalidOperation() != invalid {
+						t.Errorf("%s: unexpected condition %s", name, res)
+					}
+					if (err != nil) != (invalid && traps != 0) {
+						t.Errorf("%s: unexpected error %v", name, err)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestCmpOrder(t *testing.T) {
 	tests := []struct {
 		s     string

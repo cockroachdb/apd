@@ -1322,8 +1322,16 @@ func (c *Context) quantize(d, v *Decimal, exp int32) Condition {
 	return res
 }
 
+// toIntegral sets d to x rounded to exponent 0. If the adjusted exponent of the
+// result exceeds c.MaxExponent, d is set to NaN and InvalidOperation is
+// returned, as Quantize does.
 func (c *Context) toIntegral(d, x *Decimal) Condition {
 	res := c.quantize(d, x, 0)
+	// quantize doesn't check c.MaxExponent, so check the rounded result here.
+	if !d.IsZero() && d.NumDigits()-1 > int64(c.MaxExponent) {
+		d.Set(decimalNaN)
+		return InvalidOperation
+	}
 	return res
 }
 
