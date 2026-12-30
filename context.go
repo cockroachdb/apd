@@ -1289,7 +1289,11 @@ func (c *Context) quantize(d, v *Decimal, exp int32) Condition {
 				res = Inexact | Rounded
 			}
 		} else {
-			nc := c.WithPrecision(uint32(p))
+			// Use BaseContext's exponent limits for this intermediate rounding to
+			// exponent 0 so c.MaxExponent and c.MinExponent are not checked against
+			// the shifted exponent.
+			nc := BaseContext.WithPrecision(uint32(p))
+			nc.Rounding = c.Rounding
 
 			// The idea here is that the resulting d.Exponent after rounding will be 0. We
 			// have a number of, say, 5 digits, but p (our precision) above is set at, say,
@@ -1318,8 +1322,16 @@ func (c *Context) quantize(d, v *Decimal, exp int32) Condition {
 	return res
 }
 
+// toIntegral sets d to x rounded to exponent 0. If the adjusted exponent of the
+// result exceeds c.MaxExponent, d is set to NaN and InvalidOperation is
+// returned, as Quantize does.
 func (c *Context) toIntegral(d, x *Decimal) Condition {
 	res := c.quantize(d, x, 0)
+	// quantize doesn't check c.MaxExponent, so check the rounded result here.
+	if !d.IsZero() && d.NumDigits()-1 > int64(c.MaxExponent) {
+		d.Set(decimalNaN)
+		return InvalidOperation
+	}
 	return res
 }
 

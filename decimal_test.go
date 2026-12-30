@@ -989,6 +989,120 @@ func TestQuantize(t *testing.T) {
 			}
 		})
 	}
+
+	contextTests := []struct {
+		name    string
+		ctx     Context
+		s       string
+		e       int32
+		expect  string
+		cond    Condition
+		wantErr bool
+	}{
+		{
+			name: "issue94_max_exponent_lt_p",
+			ctx: Context{
+				Precision:   17,
+				MaxExponent: 9,
+				MinExponent: -8,
+				Traps:       DefaultTraps,
+				Rounding:    RoundHalfUp,
+			},
+			s:      "6410.000000000000000000",
+			e:      -8,
+			expect: "6410.00000000",
+			cond:   Rounded,
+		},
+		{
+			name: "issue94_respects_context_rounding",
+			ctx: Context{
+				Precision:   17,
+				MaxExponent: 9,
+				MinExponent: -8,
+				Traps:       DefaultTraps,
+				Rounding:    RoundHalfEven,
+			},
+			s:      "6410.000000005000000000",
+			e:      -8,
+			expect: "6410.00000000",
+			cond:   Inexact | Rounded,
+		},
+		{
+			name: "issue94_genuine_overflow_invalid",
+			ctx: Context{
+				Precision:   17,
+				MaxExponent: 9,
+				MinExponent: -8,
+				Traps:       DefaultTraps,
+				Rounding:    RoundHalfUp,
+			},
+			s:       "9999999999.9",
+			e:       0,
+			expect:  "NaN",
+			cond:    InvalidOperation,
+			wantErr: true,
+		},
+		{
+			name: "min_exponent_zero_round_up",
+			ctx: Context{
+				Precision:   5,
+				MaxExponent: 10,
+				MinExponent: 0,
+				Traps:       DefaultTraps,
+				Rounding:    RoundHalfUp,
+			},
+			s:      "0.6",
+			e:      0,
+			expect: "1",
+			cond:   Inexact | Rounded,
+		},
+		{
+			name: "min_exponent_zero_round_down",
+			ctx: Context{
+				Precision:   5,
+				MaxExponent: 10,
+				MinExponent: 0,
+				Traps:       DefaultTraps,
+				Rounding:    RoundHalfUp,
+			},
+			s:      "0.4",
+			e:      0,
+			expect: "0",
+			cond:   Inexact | Rounded,
+		},
+		{
+			name: "min_exponent_positive",
+			ctx: Context{
+				Precision:   5,
+				MaxExponent: 10,
+				MinExponent: 2,
+				Traps:       DefaultTraps,
+				Rounding:    RoundHalfUp,
+			},
+			s:      "123.45",
+			e:      2,
+			expect: "1E+2",
+			cond:   Inexact | Rounded,
+		},
+	}
+	for _, tc := range contextTests {
+		t.Run(tc.name, func(t *testing.T) {
+			d, _, err := NewFromString(tc.s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := tc.ctx.Quantize(d, d, tc.e)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("unexpected error state: wantErr=%v, err=%v", tc.wantErr, err)
+			}
+			if res != tc.cond {
+				t.Fatalf("expected condition: %s, got: %s", tc.cond, res)
+			}
+			if s := d.String(); s != tc.expect {
+				t.Fatalf("expected: %s, got: %s", tc.expect, s)
+			}
+		})
+	}
 }
 
 func TestQuantizeRounding(t *testing.T) {
@@ -1125,6 +1239,162 @@ func TestRoundToIntegralRounding(t *testing.T) {
 				t.Fatalf("RoundToIntegralExact: expected condition: %s, got: %s", tc.cond, res)
 			}
 		})
+	}
+}
+
+func TestRoundToIntegralConstrainedContext(t *testing.T) {
+	// Constrained exponent limits must be checked against the final exponent 0,
+	// not the shifted intermediate exponent inside quantize.
+	tests := []struct {
+		name   string
+		ctx    Context
+		s      string
+		expect string
+		exact  Condition
+	}{
+		{
+			name:   "min_exponent_zero_round_up",
+			ctx:    Context{Precision: 5, MaxExponent: 10, MinExponent: 0, Rounding: RoundHalfUp, Traps: DefaultTraps},
+			s:      "0.6",
+			expect: "1",
+			exact:  Inexact | Rounded,
+		},
+		{
+			name:   "min_exponent_zero_round_down",
+			ctx:    Context{Precision: 5, MaxExponent: 10, MinExponent: 0, Rounding: RoundHalfUp, Traps: DefaultTraps},
+			s:      "0.4",
+			expect: "0",
+			exact:  Inexact | Rounded,
+		},
+		{
+			name:   "max_exponent_lt_precision",
+			ctx:    Context{Precision: 10, MaxExponent: 3, MinExponent: -3, Rounding: RoundHalfEven, Traps: DefaultTraps},
+			s:      "12.6",
+			expect: "13",
+			exact:  Inexact | Rounded,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			x, _, err := NewFromString(tc.s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var d Decimal
+			res, err := tc.ctx.RoundToIntegralValue(&d, x)
+			if err != nil {
+				t.Fatalf("RoundToIntegralValue error: %v", err)
+			}
+			if s := d.String(); s != tc.expect {
+				t.Fatalf("RoundToIntegralValue: expected %s, got %s", tc.expect, s)
+			}
+			if res != 0 {
+				t.Fatalf("RoundToIntegralValue: expected no condition, got %s", res)
+			}
+			res, err = tc.ctx.RoundToIntegralExact(&d, x)
+			if err != nil {
+				t.Fatalf("RoundToIntegralExact error: %v", err)
+			}
+			if s := d.String(); s != tc.expect {
+				t.Fatalf("RoundToIntegralExact: expected %s, got %s", tc.expect, s)
+			}
+			if res != tc.exact {
+				t.Fatalf("RoundToIntegralExact: expected condition %s, got %s", tc.exact, res)
+			}
+		})
+	}
+
+	t.Run("ceil_floor_min_exponent_zero", func(t *testing.T) {
+		c := Context{Precision: 5, MaxExponent: 10, MinExponent: 0, Traps: DefaultTraps}
+		x, _, err := NewFromString("0.4")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var d Decimal
+		if _, err := c.Ceil(&d, x); err != nil {
+			t.Fatalf("Ceil error: %v", err)
+		}
+		if d.String() != "1" {
+			t.Fatalf("Ceil: expected 1, got %s", d.String())
+		}
+		if _, err := c.Floor(&d, x); err != nil {
+			t.Fatalf("Floor error: %v", err)
+		}
+		if d.String() != "0" {
+			t.Fatalf("Floor: expected 0, got %s", d.String())
+		}
+	})
+
+	t.Run("pow_constrained_min_exponent_zero", func(t *testing.T) {
+		c := Context{Precision: 5, MaxExponent: 10, MinExponent: 0, Rounding: RoundHalfUp, Traps: DefaultTraps}
+		x, _, err := NewFromString("2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		y, _, err := NewFromString("3")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var d Decimal
+		if _, err := c.Pow(&d, x, y); err != nil {
+			t.Fatalf("Pow error: %v", err)
+		}
+		if d.String() != "8" {
+			t.Fatalf("Pow: expected 8, got %s", d.String())
+		}
+	})
+}
+
+func TestRoundToIntegralMaxExponent(t *testing.T) {
+	// A result whose adjusted exponent exceeds MaxExponent is an invalid
+	// operation, as it is for Quantize.
+	tests := []struct {
+		s      string
+		expect string
+	}{
+		{s: "9999999999.4", expect: "9999999999"},
+		{s: "-9999999999.4", expect: "-9999999999"},
+		{s: "999999999.5", expect: "1000000000"},
+		{s: "1E+9", expect: "1000000000"},
+		{s: "0.4", expect: "0"},
+		// Only exceeds the limit once it's rounded up.
+		{s: "9999999999.5", expect: "NaN"},
+		{s: "-9999999999.5", expect: "NaN"},
+		{s: "12345678901.2", expect: "NaN"},
+		// Nothing to round, but still out of range.
+		{s: "12345678901", expect: "NaN"},
+		{s: "1E+10", expect: "NaN"},
+	}
+	for _, traps := range []Condition{0, DefaultTraps} {
+		c := Context{Precision: 17, MaxExponent: 9, MinExponent: -8, Rounding: RoundHalfUp, Traps: traps}
+		for _, tc := range tests {
+			t.Run(fmt.Sprintf("%s/traps=%d", tc.s, traps), func(t *testing.T) {
+				x, _, err := NewFromString(tc.s)
+				if err != nil {
+					t.Fatal(err)
+				}
+				invalid := tc.expect == "NaN"
+				for name, fn := range map[string]func(d, x *Decimal) (Condition, error){
+					"RoundToIntegralValue": c.RoundToIntegralValue,
+					"RoundToIntegralExact": c.RoundToIntegralExact,
+					"Quantize": func(d, x *Decimal) (Condition, error) {
+						return c.Quantize(d, x, 0)
+					},
+				} {
+					var d Decimal
+					res, err := fn(&d, x)
+					if s := d.String(); s != tc.expect {
+						t.Errorf("%s: expected %s, got %s", name, tc.expect, s)
+					}
+					if res.InvalidOperation() != invalid {
+						t.Errorf("%s: unexpected condition %s", name, res)
+					}
+					if (err != nil) != (invalid && traps != 0) {
+						t.Errorf("%s: unexpected error %v", name, err)
+					}
+				}
+			})
+		}
 	}
 }
 
