@@ -649,6 +649,33 @@ func TestFloor(t *testing.T) {
 	}
 }
 
+func TestCeilFloorPrecision(t *testing.T) {
+	c := testCtx.WithPrecision(2)
+	tests := []struct {
+		name string
+		op   func(*Decimal, *Decimal) (Condition, error)
+		in   string
+		want string
+	}{
+		{"ceil", c.Ceil, "123.1", "124"},
+		{"floor", c.Floor, "-123.1", "-124"},
+		{"ceil carry", c.Ceil, "99.1", "100"},
+		{"floor carry", c.Floor, "-99.1", "-100"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDecimal(t, testCtx, tc.in)
+			cond, err := tc.op(d, d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.String() != tc.want || cond != 0 {
+				t.Fatalf("got %s (%v), want %s with no conditions", d, cond, tc.want)
+			}
+		})
+	}
+}
+
 func TestCeilFloorNonFinite(t *testing.T) {
 	cases := []struct {
 		name string
