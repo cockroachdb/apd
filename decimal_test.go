@@ -455,6 +455,33 @@ func TestPowIdealExponent(t *testing.T) {
 	}
 }
 
+// TestPowLongExponent checks that Pow keeps Precision digits when the integer
+// part of the exponent is long.
+func TestPowLongExponent(t *testing.T) {
+	// Expected results match Python's decimal module at a higher precision.
+	tests := []struct {
+		p          uint32
+		x, y, want string
+	}{
+		{16, "1.000000000000001", "1000000000000000", "2.718281828459044"},
+		{20, "1.000000000000001", "1E+15", "2.7182818284590438762"},
+		{20, "1.000000000000001", "-1000000000000000", "0.36787944117144250554"},
+		{20, "-1.000000000000001", "1000000000000001", "-2.7182818284590465945"},
+		{20, "1.000000000001", "1000000000000.5", "2.7182818284590452354"},
+	}
+	for _, tc := range tests {
+		t.Run(fmt.Sprintf("%s^%s", tc.x, tc.y), func(t *testing.T) {
+			x := newDecimal(t, testCtx, tc.x)
+			y := newDecimal(t, testCtx, tc.y)
+			d := new(Decimal)
+			_, err := BaseContext.WithPrecision(tc.p).Pow(d, x, y)
+			if got := d.String(); got != tc.want || err != nil {
+				t.Errorf("precision %d: got %s, %v; expected %s", tc.p, got, err, tc.want)
+			}
+		})
+	}
+}
+
 // TestExpDigits checks that Exp keeps Precision digits with IdealExponent, even
 // when its series is short and exact.
 func TestExpDigits(t *testing.T) {
