@@ -43,7 +43,8 @@ func TestDecomposerRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			set, set2 := &Decimal{}, &Decimal{}
+			// Compare a fresh destination with one previously used for a finite value.
+			set, set2 := &Decimal{}, New(42, -1)
 			f, n, c, e := d.Decompose(nil)
 			err = set.Compose(f, n, c, e)
 			if err == nil && item.E {
@@ -53,13 +54,16 @@ func TestDecomposerRoundTrip(t *testing.T) {
 			if err == nil && item.E {
 				t.Fatal("expected error, got <nil>")
 			}
-			if set.Cmp(set2) != 0 {
+			if set.CmpTotal(set2) != 0 {
 				t.Fatalf("composing the same value twice resulted in different values. set=%v set2=%v", set, set2)
 			}
 			if err != nil && !item.E {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if set.Cmp(d) != 0 {
+			if set2.Form != Finite && (set2.Coeff.Sign() != 0 || set2.Exponent != 0) {
+				t.Fatalf("composing %s retained coefficient %s and exponent %d", item.S, &set2.Coeff, set2.Exponent)
+			}
+			if set.CmpTotal(d) != 0 {
 				t.Fatalf("values incorrect, got %v want %v (%s)", set, d, item.S)
 			}
 		})
