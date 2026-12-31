@@ -853,8 +853,14 @@ func (nd *NullDecimal) Scan(value interface{}) error {
 		nd.Valid = false
 		return nil
 	}
+	var d Decimal
+	if err := d.Scan(value); err != nil {
+		nd.Valid = false
+		return err
+	}
+	nd.Decimal = d
 	nd.Valid = true
-	return nd.Decimal.Scan(value)
+	return nil
 }
 
 // Value implements the database/sql/driver.Valuer interface.

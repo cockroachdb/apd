@@ -1556,3 +1556,30 @@ func TestRemLimitedPrecision(t *testing.T) {
 		t.Fatalf("got %s, flags %s, error %v", &d, flags, err)
 	}
 }
+
+func TestNullDecimalScanError(t *testing.T) {
+	var nd NullDecimal
+	nd.Decimal.SetInt64(42)
+	nd.Valid = true
+	if err := nd.Scan("garbage"); err == nil {
+		t.Fatal("expected error")
+	}
+	if nd.Valid {
+		t.Fatal("Valid must be false after a failed Scan")
+	}
+	if nd.Decimal.Cmp(New(42, 0)) != 0 {
+		t.Fatalf("Decimal changed after failed Scan: %s", nd.Decimal.String())
+	}
+	if err := nd.Scan("1.5"); err != nil {
+		t.Fatal(err)
+	}
+	if !nd.Valid || nd.Decimal.String() != "1.5" {
+		t.Fatalf("got Valid=%v Decimal=%s", nd.Valid, nd.Decimal.String())
+	}
+	if err := nd.Scan(nil); err != nil {
+		t.Fatal(err)
+	}
+	if nd.Valid {
+		t.Fatal("Valid must be false after Scan(nil)")
+	}
+}
