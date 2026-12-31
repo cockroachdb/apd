@@ -1193,9 +1193,20 @@ func (c *Context) Pow(d, x, y *Decimal) (Condition, error) {
 	exactInteger := p == 0 && y.Form == Finite && yIsInt && !y.Negative
 	if !exactInteger {
 		// decNumber sets the precision to be max(x digits, c.Precision) +
-		// len(exponent) + 4. 6 is used as the exponent maximum length.
-		if nd := uint32(x.NumDigits()); p < nd {
-			p = nd
+		// len(exponent) + 4. 6 is used as the exponent length, and the digits of a
+		// longer one are added to c.Precision, because the error of integerPower
+		// grows with y. Lengths over x digits + 6 don't matter: the result then
+		// overflows or underflows, unless x is +-1.
+		nd := x.NumDigits()
+		yd := y.NumDigits() + int64(y.Exponent)
+		if yd > nd+6 {
+			yd = nd + 6
+		}
+		if yd > 6 {
+			p += uint32(yd - 6)
+		}
+		if p < uint32(nd) {
+			p = uint32(nd)
 		}
 		p += 4 + 6
 	}
